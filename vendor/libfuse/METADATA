@@ -1,0 +1,17 @@
+name: "libfuse"
+description:
+"libfuse is a fork of the dependency of artfs"
+
+third_party {
+  version: "89921383f1f51331f48a2dc843403779770ea3a9"
+  last_upgrade_date { year: 2026 month: 4 day: 18 }
+  security {
+  }
+  identifier: {
+    type: "Git"
+    value: "https://github.com/libfuse/libfuse"
+    version: "033844748010a3b8265bf1c90b9ae8ffe4cd9ca7"
+    primary_source: true
+    closest_version: "master"
+  }
+}
