@@ -83,6 +83,59 @@ With the current upstream `misc/gitrepo` implementation at HEAD, scanning this c
 
 1. **Missing GitHub `owner/` prefix and duplicate `DESCENDANT_OF` SPDX packages:**
    Every GitHub repository is emitted with only the bare repo name (e.g., `pkg:github/artfs@<sha>`, `pkg:github/zlib@<sha>`, `pkg:github/leveldb@<sha>`), and the SPDX converter then synthesizes a second duplicate package with `owner/repo` linked via `DESCENDANT_OF` (e.g., `zlib DESCENDANT_OF madler/zlib`).
+
+   For example, for `third_party/zlib`:
+
+   - **Actual HEAD SPDX output (2 packages + 1 `DESCENDANT_OF` relationship):**
+
+     ```json
+     // Package 1 (missing GitHub owner in name and PURL):
+     {
+       "name": "zlib",
+       "SPDXID": "SPDXRef-Package-zlib-<uuid>",
+       "versionInfo": "3a4e51569cbdf19726935cd308e69d395d051935",
+       "externalRefs": [{
+         "referenceCategory": "PACKAGE-MANAGER",
+         "referenceType": "purl",
+         "referenceLocator": "pkg:github/zlib@3a4e51569cbdf19726935cd308e69d395d051935"
+       }]
+     }
+
+     // Package 2 (synthesized duplicate from SourceCode metadata):
+     {
+       "name": "madler/zlib",
+       "SPDXID": "SPDXRef-Package-madler-zlib-3a4e51569cbdf19726935cd308e69d395d051935",
+       "versionInfo": "3a4e51569cbdf19726935cd308e69d395d051935",
+       "externalRefs": [{
+         "referenceCategory": "PACKAGE-MANAGER",
+         "referenceType": "purl",
+         "referenceLocator": "pkg:github/madler/zlib@3a4e51569cbdf19726935cd308e69d395d051935"
+       }]
+     }
+
+     // Redundant DESCENDANT_OF relationship:
+     {
+       "spdxElementId": "SPDXRef-Package-zlib-<uuid>",
+       "relatedSpdxElement": "SPDXRef-Package-madler-zlib-3a4e51569cbdf19726935cd308e69d395d051935",
+       "relationshipType": "DESCENDANT_OF"
+     }
+     ```
+
+   - **Expected SPDX output after fix (1 package, no `DESCENDANT_OF`):**
+
+     ```json
+     {
+       "name": "madler/zlib",
+       "SPDXID": "SPDXRef-Package-madler-zlib-<uuid>",
+       "versionInfo": "3a4e51569cbdf19726935cd308e69d395d051935",
+       "externalRefs": [{
+         "referenceCategory": "PACKAGE-MANAGER",
+         "referenceType": "purl",
+         "referenceLocator": "pkg:github/madler/zlib@3a4e51569cbdf19726935cd308e69d395d051935"
+       }]
+     }
+     ```
+
 2. **Relative `.gitmodules` URLs are not resolved (`third_party/lz4`):**
    Because `third_party/lz4` uses `url = ../../lz4/lz4.git` in `.gitmodules`, `misc/gitrepo` fails to resolve it against `https://github.com/ywmei-brt1/artfs` and emits a broken generic PURL (`pkg:generic/lz4@7673978a...` and `pkg:generic/../../lz4/lz4@7673978a...`) instead of `pkg:github/lz4/lz4@7673978a...`.
 3. **False positives for uninitialized submodules (`third_party/cjson` and `third_party/leveldb/third_party/benchmark`):**
