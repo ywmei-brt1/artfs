@@ -9,24 +9,66 @@ It exercises:
 - **Selective / partial submodule checkout** (`DaveGamble/cJSON` at top level and `google/benchmark` nested inside `leveldb` are declared in `.gitmodules` but intentionally left uninitialized by `build.sh`)
 - A vendored dependency directory (`libfuse` via `vendor/libfuse/METADATA`)
 
-## Repository Structure
+## Repository Structure (After `git clone` + `./build.sh`)
+
+> Note: `.git/` and each submodule's `.git` pointer file are generated locally by `git clone` and `./build.sh`; they are not committed to Git and do not appear in GitHub's web UI.
+
+Each file below is tagged by whether it is needed for sparse dependency/submodule metadata collection:
+- **`[NEEDED]`** — Collect as-is
+- **`[NEEDED - SANITIZED]`** — Collect only after sanitizing (keep safe `[remote]` / `[submodule]` URLs; strip `[credential]`, `[http]`, tokens, and embedded userinfo)
+- **`[NOT NEEDED]`** — Skip completely (source code, docs, scripts, uninitialized submodule dirs, and heavy `.git` internals)
 
 ```text
 artfs/
-├── README.md
-├── build.sh                                # Selectively fetches only the submodules needed for the build
-├── .gitmodules                             # Declares 4 top-level submodules (1 uses a relative URL)
+├── .git/                                                           # Generated locally by `git clone`
+│   ├── HEAD                                                        # [NEEDED]             Host commit SHA or symbolic ref
+│   ├── config                                                      # [NEEDED - SANITIZED] Host remote & submodule URLs (strip credentials/auth)
+│   ├── refs/
+│   │   ├── heads/main                                              # [NEEDED]             Only the ref targeted by HEAD (if symbolic)
+│   │   └── remotes/...                                             # [NOT NEEDED]         Other refs not targeted by HEAD
+│   ├── packed-refs                                                 # [NEEDED]             Only if HEAD's symbolic ref is packed (matched line only)
+│   ├── index, objects/, hooks/, logs/, info/, description          # [NOT NEEDED]         Heavy/internal Git data
+│   └── modules/third_party/                                        # Generated locally by `./build.sh` for fetched submodules
+│       ├── zlib/
+│       │   ├── HEAD                                                # [NEEDED]             Submodule checked-out commit SHA / ref
+│       │   ├── config                                              # [NEEDED - SANITIZED] Resolved remote URL (strip credentials/auth)
+│       │   └── index, objects/, hooks/, logs/, info/, shallow      # [NOT NEEDED]         Heavy/internal Git data
+│       ├── lz4/
+│       │   ├── HEAD                                                # [NEEDED]             Submodule checked-out commit SHA / ref
+│       │   ├── config                                              # [NEEDED - SANITIZED] Resolved relative URL -> github.com/lz4/lz4
+│       │   └── index, objects/, hooks/, logs/, info/, shallow      # [NOT NEEDED]         Heavy/internal Git data
+│       └── leveldb/
+│           ├── HEAD                                                # [NEEDED]             Submodule checked-out commit SHA / ref
+│           ├── config                                              # [NEEDED - SANITIZED] Resolved remote URL (strip credentials/auth)
+│           ├── index, objects/, hooks/, logs/, info/, shallow      # [NOT NEEDED]         Heavy/internal Git data
+│           └── modules/third_party/googletest/
+│               ├── HEAD                                            # [NEEDED]             Nested submodule checked-out commit SHA / ref
+│               ├── config                                          # [NEEDED - SANITIZED] Resolved remote URL (strip credentials/auth)
+│               └── index, objects/, hooks/, logs/, info/, shallow  # [NOT NEEDED]         Heavy/internal Git data
+├── .gitmodules                                                     # [NEEDED]             Declares 4 top-level submodules (1 uses a relative URL)
+├── README.md                                                       # [NOT NEEDED]         Documentation
+├── build.sh                                                        # [NOT NEEDED]         Build script (selectively fetches submodules)
 ├── vendor/
 │   └── libfuse/
-│       └── METADATA                        # Vendored dependency metadata
+│       ├── METADATA                                                # [NEEDED]             Vendored dependency metadata
+│       └── <source files...>                                       # [NOT NEEDED]         Vendored source files (if any)
 └── third_party/
-    ├── zlib/                               # [FETCHED]  Direct submodule (https://github.com/madler/zlib.git)
-    ├── lz4/                                # [FETCHED]  Relative-URL submodule (../../lz4/lz4.git -> github.com/lz4/lz4)
-    ├── leveldb/                            # [FETCHED]  Direct submodule (https://github.com/google/leveldb.git)
+    ├── zlib/                                                       # [FETCHED] Direct submodule (https://github.com/madler/zlib.git)
+    │   ├── .git                                                    # [NEEDED]             Pointer file ("gitdir: ../../.git/modules/third_party/zlib")
+    │   └── <source files...>                                       # [NOT NEEDED]         Submodule source code
+    ├── lz4/                                                        # [FETCHED] Relative-URL submodule (../../lz4/lz4.git -> github.com/lz4/lz4)
+    │   ├── .git                                                    # [NEEDED]             Pointer file ("gitdir: ../../.git/modules/third_party/lz4")
+    │   └── <source files...>                                       # [NOT NEEDED]         Submodule source code
+    ├── leveldb/                                                    # [FETCHED] Direct submodule (https://github.com/google/leveldb.git)
+    │   ├── .git                                                    # [NEEDED]             Pointer file ("gitdir: ../../.git/modules/third_party/leveldb")
+    │   ├── .gitmodules                                             # [NEEDED]             Nested submodule map (googletest, benchmark)
+    │   ├── <source files...>                                       # [NOT NEEDED]         Submodule source code
     │   └── third_party/
-    │       ├── googletest/                 # [FETCHED]  Nested submodule (https://github.com/google/googletest.git)
-    │       └── benchmark/                  # [SKIPPED]  Nested submodule, intentionally left uninitialized
-    └── cjson/                              # [SKIPPED]  Top-level submodule (https://github.com/DaveGamble/cJSON.git), uninitialized
+    │       ├── googletest/                                         # [FETCHED] Nested submodule (https://github.com/google/googletest.git)
+    │       │   ├── .git                                            # [NEEDED]             Pointer file to leveldb's modules/third_party/googletest
+    │       │   └── <source files...>                               # [NOT NEEDED]         Nested submodule source code
+    │       └── benchmark/                                          # [NOT NEEDED]         [SKIPPED] Uninitialized nested submodule (empty dir)
+    └── cjson/                                                      # [NOT NEEDED]         [SKIPPED] Uninitialized top-level submodule (empty dir)
 ```
 
 ### Submodule Matrix
