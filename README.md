@@ -1,1 +1,109 @@
 # artfs
+
+Sample repository for testing Git submodule dependency extraction and SBOM generation with [OSV-SCALIBR](https://github.com/google/osv-scalibr) (`misc/gitrepo` plugin).
+
+It exercises:
+- Direct Git submodules with absolute URLs
+- Direct Git submodules with **relative URLs** in `.gitmodules`
+- **Nested Git submodules** (a submodule containing its own `.gitmodules`)
+- **Selective / partial submodule checkout** (some top-level and nested submodules are declared in `.gitmodules` but intentionally left uninitialized by `build.sh`)
+- A vendored dependency directory (`vendor/libfuse/METADATA`)
+
+## Repository Structure
+
+```text
+artfs/
+├── README.md
+├── build.sh                                # Selectively fetches only the submodules needed for the build
+├── .gitmodules                             # Declares 4 top-level submodules (1 uses a relative URL)
+├── vendor/
+│   └── libfuse/
+│       └── METADATA                        # Vendored dependency metadata
+└── third_party/
+    ├── zlib/                               # [FETCHED]  Direct submodule (https://github.com/madler/zlib.git)
+    ├── lz4/                                # [FETCHED]  Relative-URL submodule (../../lz4/lz4.git -> github.com/lz4/lz4)
+    ├── leveldb/                            # [FETCHED]  Direct submodule (https://github.com/google/leveldb.git)
+    │   └── third_party/
+    │       ├── googletest/                 # [FETCHED]  Nested submodule (https://github.com/google/googletest.git)
+    │       └── benchmark/                  # [SKIPPED]  Nested submodule, intentionally left uninitialized
+    └── cjson/                              # [SKIPPED]  Top-level submodule (https://github.com/DaveGamble/cJSON.git), uninitialized
+```
+
+### Submodule Matrix
+
+| Path | `.gitmodules` URL | Type | Fetched by `./build.sh`? | Pinned Commit |
+| --- | --- | --- | --- | --- |
+| `third_party/zlib` | `https://github.com/madler/zlib.git` | Direct (absolute URL) | Yes | `3a4e51569cbdf19726935cd308e69d395d051935` |
+| `third_party/lz4` | `../../lz4/lz4.git` | Direct (**relative URL**) | Yes | `7673978ad43fb39d9bf453f94c94ca5a34f80c52` |
+| `third_party/leveldb` | `https://github.com/google/leveldb.git` | Direct (has nested submodules) | Yes | `29465588d3dfdc80fba5e198037582b8fdb5dd60` |
+| `third_party/leveldb/third_party/googletest` | `https://github.com/google/googletest.git` | **Nested** submodule | Yes | `a35bc7693c117a048152beeb34f6aac354b9423f` |
+| `third_party/leveldb/third_party/benchmark` | `https://github.com/google/benchmark` | **Nested** submodule | **No** (uninitialized) | `1a54956777ba672764db09a51960056ea042af7e` |
+| `third_party/cjson` | `https://github.com/DaveGamble/cJSON.git` | Direct (absolute URL) | **No** (uninitialized) | `6d9f2443ab071f86e5d9b43025a40929ec41c46c` |
+
+## Usage
+
+Clone the repository **without** `--recurse-submodules`, then run `./build.sh` to simulate a build that only initializes the submodules it actually uses:
+
+```bash
+git clone https://github.com/ywmei-brt1/artfs.git
+cd artfs
+./build.sh
+```
+
+`./build.sh` initializes `third_party/zlib`, `third_party/lz4`, `third_party/leveldb`, and `third_party/leveldb/third_party/googletest`, while leaving `third_party/cjson` and `third_party/leveldb/third_party/benchmark` uninitialized (shown with a leading `-` in `git submodule status --recursive`).
+
+## Scanning with OSV-SCALIBR (`misc/gitrepo`)
+
+### Current HEAD Behavior (Before Fixes)
+
+Run SCALIBR with the `misc/gitrepo` plugin:
+
+```bash
+scalibr scan \
+  --plugins=misc/gitrepo \
+  --root=. \
+  -o spdx23-json=head.spdx.json
+```
+
+With the current upstream `misc/gitrepo` implementation at HEAD, scanning this checkout produces **7 extracted packages (expanded into 14 SPDX packages)** with **3 known issues**:
+
+1. **Missing GitHub `owner/` prefix and duplicate `DESCENDANT_OF` SPDX packages:**
+   Every GitHub repository is emitted with only the bare repo name (e.g., `pkg:github/artfs@<sha>`, `pkg:github/zlib@<sha>`, `pkg:github/leveldb@<sha>`), and the SPDX converter then synthesizes a second duplicate package with `owner/repo` linked via `DESCENDANT_OF` (e.g., `zlib DESCENDANT_OF madler/zlib`).
+2. **Relative `.gitmodules` URLs are not resolved (`third_party/lz4`):**
+   Because `third_party/lz4` uses `url = ../../lz4/lz4.git` in `.gitmodules`, `misc/gitrepo` fails to resolve it against `https://github.com/ywmei-brt1/artfs` and emits a broken generic PURL (`pkg:generic/lz4@7673978a...` and `pkg:generic/../../lz4/lz4@7673978a...`) instead of `pkg:github/lz4/lz4@7673978a...`.
+3. **False positives for uninitialized submodules (`third_party/cjson` and `third_party/leveldb/third_party/benchmark`):**
+   Even though `./build.sh` never fetched `third_party/cjson` or `third_party/leveldb/third_party/benchmark`, `misc/gitrepo` falls back to `.git/index` and reports both uninitialized submodules as packages.
+
+| Extracted Package (HEAD) | PURL (HEAD) | Issue |
+| --- | --- | --- |
+| `artfs` (+ dup `ywmei-brt1/artfs`) | `pkg:github/artfs@<sha>` | Missing `owner/`, duplicate `DESCENDANT_OF` package |
+| `zlib` (+ dup `madler/zlib`) | `pkg:github/zlib@3a4e5156...` | Missing `owner/`, duplicate `DESCENDANT_OF` package |
+| `lz4` (+ dup `../../lz4/lz4`) | `pkg:generic/lz4@7673978a...` | Relative URL not resolved, wrong `generic` PURL type |
+| `leveldb` (+ dup `google/leveldb`) | `pkg:github/leveldb@29465588...` | Missing `owner/`, duplicate `DESCENDANT_OF` package |
+| `googletest` (+ dup `google/googletest`) | `pkg:github/googletest@a35bc769...` | Missing `owner/`, duplicate `DESCENDANT_OF` package |
+| `cJSON` (+ dup `DaveGamble/cJSON`) | `pkg:github/cJSON@6d9f2443...` | **False positive** (never fetched) |
+| `benchmark` (+ dup `google/benchmark`) | `pkg:github/benchmark@1a549567...` | **False positive** (never fetched) |
+
+### Expected Behavior (After `misc/gitrepo` Fixes)
+
+Once the `misc/gitrepo` fixes land (preserving GitHub `owner/repo` without self-`DESCENDANT_OF`, resolving relative `.gitmodules` URLs, and enabling `skip_uninitialized_submodules` for build-time SBOMs):
+
+```bash
+scalibr scan \
+  --plugins=misc/gitrepo \
+  --plugin-config='git_repo:{skip_uninitialized_submodules:true}' \
+  --root=. \
+  -o spdx23-json=fixed.spdx.json
+```
+
+The scan should emit **exactly 5 clean, deduplicated SPDX packages** (no duplicate `DESCENDANT_OF` entries and no uninitialized submodules):
+
+| Package Name | PURL | Location |
+| --- | --- | --- |
+| `ywmei-brt1/artfs` | `pkg:github/ywmei-brt1/artfs@<head_sha>` | `.git` |
+| `madler/zlib` | `pkg:github/madler/zlib@3a4e51569cbdf19726935cd308e69d395d051935` | `third_party/zlib` |
+| `lz4/lz4` | `pkg:github/lz4/lz4@7673978ad43fb39d9bf453f94c94ca5a34f80c52` | `third_party/lz4` |
+| `google/leveldb` | `pkg:github/google/leveldb@29465588d3dfdc80fba5e198037582b8fdb5dd60` | `third_party/leveldb` |
+| `google/googletest` | `pkg:github/google/googletest@a35bc7693c117a048152beeb34f6aac354b9423f` | `third_party/leveldb/third_party/googletest` |
+
+Both uninitialized submodules (`third_party/cjson` and `third_party/leveldb/third_party/benchmark`) are **excluded** when `skip_uninitialized_submodules: true` is set.
