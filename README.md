@@ -3,11 +3,11 @@
 Sample repository for testing Git submodule dependency extraction and SBOM generation with [OSV-SCALIBR](https://github.com/google/osv-scalibr) (`misc/gitrepo` plugin).
 
 It exercises:
-- Direct Git submodules with absolute URLs
-- Direct Git submodules with **relative URLs** in `.gitmodules`
-- **Nested Git submodules** (a submodule containing its own `.gitmodules`)
-- **Selective / partial submodule checkout** (some top-level and nested submodules are declared in `.gitmodules` but intentionally left uninitialized by `build.sh`)
-- A vendored dependency directory (`vendor/libfuse/METADATA`)
+- Direct Git submodules with absolute URLs (`madler/zlib`, `google/leveldb`)
+- Direct Git submodules with **relative URLs** in `.gitmodules` (`lz4/lz4` via `../../lz4/lz4.git`)
+- **Nested Git submodules** (`google/leveldb` → `google/googletest` and `google/benchmark`)
+- **Selective / partial submodule checkout** (`DaveGamble/cJSON` at top level and `google/benchmark` nested inside `leveldb` are declared in `.gitmodules` but intentionally left uninitialized by `build.sh`)
+- A vendored dependency directory (`libfuse` via `vendor/libfuse/METADATA`)
 
 ## Repository Structure
 
