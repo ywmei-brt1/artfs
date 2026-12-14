@@ -137,7 +137,58 @@ With the current upstream `misc/gitrepo` implementation at HEAD, scanning this c
      ```
 
 2. **Relative `.gitmodules` URLs are not resolved (`third_party/lz4`):**
-   Because `third_party/lz4` uses `url = ../../lz4/lz4.git` in `.gitmodules`, `misc/gitrepo` fails to resolve it against `https://github.com/ywmei-brt1/artfs` and emits a broken generic PURL (`pkg:generic/lz4@7673978a...` and `pkg:generic/../../lz4/lz4@7673978a...`) instead of `pkg:github/lz4/lz4@7673978a...`.
+   Because `third_party/lz4` uses `url = ../../lz4/lz4.git` in `.gitmodules`, `misc/gitrepo` fails to resolve it against `https://github.com/ywmei-brt1/artfs` (and ignores the resolved URL in `.git/config` / `.git/modules/third_party/lz4/config`), emitting broken `pkg:generic` PURLs with literal `../../` instead of `pkg:github/lz4/lz4@...`.
+
+   - **Actual HEAD SPDX output (2 `pkg:generic` packages + 1 `DESCENDANT_OF` relationship):**
+
+     ```json
+     // Package 1 (wrong PURL type `generic`, no host/owner):
+     {
+       "name": "lz4",
+       "SPDXID": "SPDXRef-Package-lz4-<uuid>",
+       "versionInfo": "7673978ad43fb39d9bf453f94c94ca5a34f80c52",
+       "externalRefs": [{
+         "referenceCategory": "PACKAGE-MANAGER",
+         "referenceType": "purl",
+         "referenceLocator": "pkg:generic/lz4@7673978ad43fb39d9bf453f94c94ca5a34f80c52"
+       }]
+     }
+
+     // Package 2 (synthesized from raw unresolved `../../lz4/lz4` URL):
+     {
+       "name": "../../lz4/lz4",
+       "SPDXID": "SPDXRef-Package-..-..-lz4-lz4-7673978ad43fb39d9bf453f94c94ca5a34f80c52",
+       "versionInfo": "7673978ad43fb39d9bf453f94c94ca5a34f80c52",
+       "externalRefs": [{
+         "referenceCategory": "PACKAGE-MANAGER",
+         "referenceType": "purl",
+         "referenceLocator": "pkg:generic/../../lz4/lz4@7673978ad43fb39d9bf453f94c94ca5a34f80c52"
+       }]
+     }
+
+     // Redundant DESCENDANT_OF relationship:
+     {
+       "spdxElementId": "SPDXRef-Package-lz4-<uuid>",
+       "relatedSpdxElement": "SPDXRef-Package-..-..-lz4-lz4-7673978ad43fb39d9bf453f94c94ca5a34f80c52",
+       "relationshipType": "DESCENDANT_OF"
+     }
+     ```
+
+   - **Expected SPDX output after fix (1 resolved GitHub package, no `DESCENDANT_OF`):**
+
+     ```json
+     {
+       "name": "lz4/lz4",
+       "SPDXID": "SPDXRef-Package-lz4-lz4-<uuid>",
+       "versionInfo": "7673978ad43fb39d9bf453f94c94ca5a34f80c52",
+       "externalRefs": [{
+         "referenceCategory": "PACKAGE-MANAGER",
+         "referenceType": "purl",
+         "referenceLocator": "pkg:github/lz4/lz4@7673978ad43fb39d9bf453f94c94ca5a34f80c52"
+       }]
+     }
+     ```
+
 3. **False positives for uninitialized submodules (`third_party/cjson` and `third_party/leveldb/third_party/benchmark`):**
    Even though `./build.sh` never fetched `third_party/cjson` or `third_party/leveldb/third_party/benchmark`, `misc/gitrepo` falls back to `.git/index` and reports both uninitialized submodules as packages.
 
