@@ -52,6 +52,20 @@ cd artfs
 
 `./build.sh` initializes `third_party/zlib`, `third_party/lz4`, `third_party/leveldb`, and `third_party/leveldb/third_party/googletest`, while leaving `third_party/cjson` and `third_party/leveldb/third_party/benchmark` uninitialized (shown with a leading `-` in `git submodule status --recursive`).
 
+Expected `git submodule status --recursive` output after running `./build.sh`:
+
+```text
+$ git submodule status --recursive
+-6d9f2443ab071f86e5d9b43025a40929ec41c46c third_party/cjson
+ 29465588d3dfdc80fba5e198037582b8fdb5dd60 third_party/leveldb (heads/main)
+-1a54956777ba672764db09a51960056ea042af7e third_party/leveldb/third_party/benchmark
+ a35bc7693c117a048152beeb34f6aac354b9423f third_party/leveldb/third_party/googletest (a35bc76)
+ 7673978ad43fb39d9bf453f94c94ca5a34f80c52 third_party/lz4 (heads/dev)
+ 3a4e51569cbdf19726935cd308e69d395d051935 third_party/zlib (heads/develop)
+```
+
+A leading `-` means the submodule is **uninitialized** (not fetched), while a leading space (` `) means it is **initialized** and checked out at the pinned commit.
+
 ## Scanning with OSV-SCALIBR (`misc/gitrepo`)
 
 ### Current HEAD Behavior (Before Fixes)
